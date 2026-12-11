@@ -1,7 +1,12 @@
-"""Check one apps/v1 Deployment snapshot without contacting a cluster."""
+"""Check one apps/v1 Deployment snapshot from disk or via kubectl."""
 import argparse
 import json
 import sys
+import time
+import subprocess
+import re
+
+from diagnostics import collect, findings
 from pathlib import Path
 
 
@@ -48,6 +53,8 @@ def assess(obj, expected=None):
 
     fields = ("replicas", "updatedReplicas", "readyReplicas", "availableReplicas")
     total, updated, ready, available = [count(status.get(k, 0)) for k in fields]
+    if updated > total or ready > total or available > ready:
+        raise ValueError("Contradictory replica counts")
     detail = (f"desired={desired} total={total} updated={updated} "
               f"ready={ready} available={available}")
     conditions = status.get("conditions", [])
@@ -104,22 +111,60 @@ def unique_object(pairs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("snapshot", help="JSON file or - for standard input")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--live", metavar="DEPLOYMENT")
+    source.add_argument("snapshot", nargs="?", help="JSON file or - for standard input")
     parser.add_argument("--expect-image", metavar="CONTAINER=IMAGE",
                         help="Require an exact image reference in the pod template")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable output")
+    parser.add_argument("--context")
+    parser.add_argument("--namespace", "-n")
+    parser.add_argument("--evidence", help="Offline ReplicaSet, pod and event bundle")
+    parser.add_argument("--timeout", type=int, metavar="SECONDS",
+                        help="Poll live pending status for up to 1–3600 seconds")
     args = parser.parse_args()
+    if args.live is not None:
+        if (not args.context or not args.namespace or args.evidence
+                or not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", args.live)
+                or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.namespace)
+                or args.context.startswith("-")
+                or (args.timeout is not None and not 1 <= args.timeout <= 3600)):
+            parser.error("Live mode requires --context and -n, optional --timeout 1..3600")
+    elif any(v is not None for v in (args.context, args.namespace, args.timeout)):
+        parser.error("Cluster options require --live")
+    reports = []
     try:
-        raw = (sys.stdin.buffer.read() if args.snapshot == "-"
-               else Path(args.snapshot).read_bytes())
-        code, state, detail = assess(json.loads(raw, object_pairs_hook=unique_object), args.expect_image)
+        if args.live:
+            deadline = time.monotonic() + (args.timeout or 60)
+            while True:
+                obj, reports = collect(args, deadline)
+                code, state, detail = assess(obj, args.expect_image)
+                if state != "PENDING" or not args.timeout:
+                    break
+                time.sleep(max(0, min(2, deadline - time.monotonic())))
+        else:
+            raw = sys.stdin.buffer.read() if args.snapshot == "-" else Path(args.snapshot).read_bytes()
+            obj = json.loads(raw, object_pairs_hook=unique_object)
+            code, state, detail = assess(obj, args.expect_image)
+            if args.evidence:
+                evidence = json.loads(Path(args.evidence).read_bytes(), object_pairs_hook=unique_object)
+                reports = findings(obj, evidence)
+    except subprocess.TimeoutExpired:
+        code, state, detail = 3, "TIMEOUT", "Live observation exceeded its time budget."
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        if args.live:
+            code, state, detail = 2, "UNAVAILABLE", "Check kubectl, context, target and read permissions."
+        else:
+            code, state, detail = 2, "INVALID", "Check the snapshot and evidence paths."
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         code, state = 2, "INVALID"
         detail = "Check the file, apps/v1 Deployment fields and optional CONTAINER=IMAGE."
     if args.json:
-        print(json.dumps({"state": state, "detail": detail}))
+        print(json.dumps({"state": state, "detail": detail, "pods": reports}))
     else:
         print(f"{state} | {detail}")
+        for report in reports:
+            print("{pod} | restarts={restarts} signals={signals}".format(**report))
     return code
 
 

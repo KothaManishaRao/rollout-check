@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - run: kubectl version --client
       - name: Test decision logic and CLI
         run: python -m unittest -v
       - name: Verify a release and reject a stalled rollout
@@ -26,3 +27,8 @@ jobs:
           test "$result" -eq 1
       - name: Check local lab shell syntax
         run: bash -n lab/demo.sh
+      - name: Smoke test the offline image
+        if: matrix.python == '3.13'
+        run: |
+          docker build -t rollout-check:ci .
+          docker run --rm -i rollout-check:ci < examples/ready.json
