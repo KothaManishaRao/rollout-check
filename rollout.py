@@ -53,6 +53,8 @@ def assess(obj, expected=None):
 
     fields = ("replicas", "updatedReplicas", "readyReplicas", "availableReplicas")
     total, updated, ready, available = [count(status.get(k, 0)) for k in fields]
+    if updated > total or ready > total or available > ready:
+        raise ValueError("Contradictory replica counts")
     detail = (f"desired={desired} total={total} updated={updated} "
               f"ready={ready} available={available}")
     conditions = status.get("conditions", [])
@@ -149,7 +151,7 @@ def main():
                 reports = findings(obj, evidence)
     except subprocess.TimeoutExpired:
         code, state, detail = 3, "TIMEOUT", "Live observation exceeded its time budget."
-    except (subprocess.CalledProcessError, FileNotFoundError) as error:
+    except (subprocess.CalledProcessError, FileNotFoundError):
         if args.live:
             code, state, detail = 2, "UNAVAILABLE", "Check kubectl, context, target and read permissions."
         else:

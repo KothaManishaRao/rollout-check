@@ -159,3 +159,10 @@ class TestRollout(unittest.TestCase):
         self.obj["status"].update(replicas=1, updatedReplicas=1,
                                   readyReplicas=1, availableReplicas=1)
         self.assertEqual(assess(self.obj)[1], "READY")
+
+    def test_contradictory_counters(self):
+        for change in (dict(updatedReplicas=4), dict(readyReplicas=4), dict(availableReplicas=4)):
+            obj = sample("ready")
+            obj["status"].update(change)
+            with self.assertRaises(ValueError):
+                assess(obj)
