@@ -1,0 +1,28 @@
+name: Rollout checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Test decision logic and CLI
+        run: python -m unittest -v
+      - name: Verify a release and reject a stalled rollout
+        run: |
+          python rollout.py examples/ready.json --expect-image api=example.org/catalog:v2
+          result=0
+          python rollout.py examples/stalled.json --json || result=$?
+          test "$result" -eq 1
+      - name: Check local lab shell syntax
+        run: bash -n lab/demo.sh
