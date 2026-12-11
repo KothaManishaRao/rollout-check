@@ -22,7 +22,7 @@ kind create cluster --name "$name" --kubeconfig "$KUBECONFIG" --wait 120s
 trap cleanup EXIT
 k() { kubectl --kubeconfig "$KUBECONFIG" --context "kind-$name" -n default "$@"; }
 check_snapshot() {
-  k get deployment catalog -o json | python3 rollout.py - --expect-image api=nginx:1.28-alpine
+  python3 rollout.py --live catalog --context "kind-$name" -n default --expect-image api=nginx:1.28-alpine
 }
 k apply -f lab/catalog.yaml
 k rollout status deployment/catalog --timeout=180s

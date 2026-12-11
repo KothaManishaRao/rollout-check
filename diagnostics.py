@@ -51,19 +51,21 @@ def findings(deployment, evidence):
 
 
 def collect(args, deadline):
-    def read(resource, *params):
+    def read(resource):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise subprocess.TimeoutExpired("kubectl", 0)
-        cmd = ["kubectl", "--context", args.context, "-n", args.namespace,
-               "get", resource, *params, "-o", "json", "--request-timeout=10s"]
+        base = "/apis/apps/v1" if resource.startswith(("deployments/", "replicasets")) else "/api/v1"
+        path = f"{base}/namespaces/{args.namespace}/{resource}"
+        cmd = ["kubectl", "--context", args.context, "get", "--raw", path,
+               "--request-timeout=10s"]
         proc = subprocess.run(cmd, capture_output=True, timeout=min(15, remaining),
                               check=True, stdin=subprocess.DEVNULL)
         return json.loads(proc.stdout)
 
-    obj = read("deployment", args.live)
+    obj = read("deployments/" + args.live)
     if obj["metadata"]["name"] != args.live or obj["metadata"]["namespace"] != args.namespace:
         raise ValueError("Unexpected target")
     data = {"replicasets": read("replicasets")["items"], "pods": read("pods")["items"],
-            "events": read("events", "--field-selector=reason=Unhealthy")["items"]}
+            "events": read("events?fieldSelector=reason%3DUnhealthy")["items"]}
     return obj, findings(obj, data)
