@@ -73,7 +73,7 @@ The [GitHub Actions workflow](.github/workflows/ci.yml) tests Python 3.11–3.13
 - A snapshot can become outdated immediately. READY describes controller state at observation time. Verify application responses and error rates separately.
 - Image checking compares the named regular container's template string exactly. Mutable tags can move. Use a digest reference when available and inspect runtime image IDs separately.
 - The CLI only reads resources. JSON includes affected pod names. Treat reports as operational data. The **optional** [kind exercise](RUNBOOK.md#optional-local-cluster) creates and changes disposable local resources using a separate script.
-- The examples are reduced synthetic snapshots. Only the lab manifest is intended for deployment. This independent project was developed with AI assistance. The offline tests exercise the decision logic and CLI. Live cluster behavior remains to be verified. See [validation](PROGRESS.md).
+- The examples are reduced synthetic snapshots. Only the lab manifest is intended for deployment. This independent project was developed with AI assistance. The offline tests exercise the decision logic and CLI. In a local kind cluster, the tool reported PENDING and identified ImagePullBackOff on the replacement pod while both old replicas remained available. After I rolled back the Deployment, the tool reported READY. See [validation](PROGRESS.md).
 
 Reference: [Kubernetes Deployment status and conditions](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#deployment-status).
 
