@@ -1,0 +1,102 @@
+{
+  "replicasets": [
+    {
+      "metadata": {
+        "uid": "revision",
+        "name": "revision",
+        "ownerReferences": [
+          {
+            "controller": true,
+            "kind": "Deployment",
+            "uid": "demo"
+          }
+        ]
+      }
+    }
+  ],
+  "pods": [
+    {
+      "metadata": {
+        "uid": "catalog-a",
+        "name": "catalog-a",
+        "ownerReferences": [
+          {
+            "controller": true,
+            "kind": "ReplicaSet",
+            "uid": "revision"
+          }
+        ]
+      },
+      "status": {
+        "containerStatuses": [
+          {
+            "restartCount": 4,
+            "state": {
+              "waiting": {
+                "reason": "CrashLoopBackOff"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "uid": "catalog-b",
+        "name": "catalog-b",
+        "ownerReferences": [
+          {
+            "controller": true,
+            "kind": "ReplicaSet",
+            "uid": "revision"
+          }
+        ]
+      },
+      "status": {
+        "containerStatuses": [
+          {
+            "restartCount": 0,
+            "state": {
+              "waiting": {
+                "reason": "ImagePullBackOff"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "uid": "catalog-c",
+        "name": "catalog-c",
+        "ownerReferences": [
+          {
+            "controller": true,
+            "kind": "ReplicaSet",
+            "uid": "revision"
+          }
+        ]
+      },
+      "status": {
+        "containerStatuses": [
+          {
+            "restartCount": 1,
+            "state": {
+              "running": {}
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "events": [
+    {
+      "reason": "Unhealthy",
+      "message": "Readiness probe failed: HTTP 404",
+      "involvedObject": {
+        "kind": "Pod",
+        "uid": "catalog-c"
+      }
+    }
+  ]
+}

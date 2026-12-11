@@ -3,7 +3,9 @@
   "kind": "Deployment",
   "metadata": {
     "name": "catalog",
-    "generation": 8
+    "generation": 8,
+    "uid": "demo",
+    "namespace": "demo"
   },
   "spec": {
     "replicas": 3,
